@@ -1,0 +1,19 @@
+// The settings of Mimora's online AI server on Cloudflare. The Groq key is never written here.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "mimora-ai",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "FIREBASE_PROJECT": "mimora-b7a85", // Not a secret. Only this project's learners may use the AI.
+    "PER_MINUTE": 6, // Requests by one learner.
+    "PER_DAY": 40
+  },
+  "durable_objects": { "bindings": [{ "name": "ALLOWANCE", "class_name": "Allowance" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Allowance"] }]
+}

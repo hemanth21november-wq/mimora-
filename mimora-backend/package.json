@@ -1,0 +1,22 @@
+{
+  "name": "mimora-backend",
+  "private": true,
+  "scripts": {
+    "emulators": "node run.js emulators:start --project demo-mimora",
+    "test": "node run.js emulators:exec --project demo-mimora \"npm --prefix ../ArticulationApp run test:backend\"",
+    "ai": "node ai/server.js",
+    "ai:key": "powershell -NoProfile -ExecutionPolicy Bypass -File ai/set-key.ps1",
+    "test:ai": "node --test ai/ai.test.js ai/pronunciation/pronunciation.test.js",
+    "test:online": "node --test online/online.test.mjs",
+    "online:login": "wrangler login",
+    "online:key": "wrangler secret put GROQ_API_KEY --config online/wrangler.jsonc",
+    "online": "wrangler deploy --config online/wrangler.jsonc"
+  },
+  "devDependencies": {
+    "firebase-tools": "16.0.1",
+    "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.31.1"
+  }
+}

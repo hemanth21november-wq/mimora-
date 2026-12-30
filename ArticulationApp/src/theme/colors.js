@@ -1,0 +1,25 @@
+/** Royal blues from navy to pale sky, on white. Green and amber appear only as answer feedback. */
+export const colors = {
+  primary: '#1D30BC',
+  navy: '#081658',
+  accent: '#5679F3', // Decoration only: small white text on it is hard to read.
+  sky: '#C0D6FD',
+  primarySoft: '#DCE8FE',
+  background: '#F5F8FF',
+  white: '#FFFFFF',
+  text: '#081658',
+  textSecondary: '#4A5684',
+  onHeader: '#FFFFFF',
+  onHeaderSecondary: '#DCE8FE',
+  edge: '#E3EAFB',
+  border: '#D3DFF8',
+  disabled: '#E6ECFA',
+  success: '#1F9D66',
+  successSoft: '#E6F4ED',
+  successText: '#17694A',
+  amber: '#D9A441',
+  amberSoft: '#FBF5E8',
+  amberText: '#75510F',
+  errorSoft: '#FBEEEE',
+  errorText: '#9C3B3B',
+};

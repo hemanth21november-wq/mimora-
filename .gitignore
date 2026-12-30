@@ -1,0 +1,13 @@
+# Secrets and signing keys are never saved here.
+.env*
+.dev.vars*
+*.jks
+*.keystore
+!debug.keystore
+*service-account*.json
+
+# Made again from the code.
+*.apk
+*.aab
+*.bundle
+*.log
