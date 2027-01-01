@@ -47,6 +47,7 @@ function TabItem({ name, icon, on, rail, onPress }) {
     <Pressable
       accessibilityRole="tab"
       accessibilityLabel={name}
+      testID={`tab-${name}`}
       accessibilityState={{ selected: on }}
       onPress={onPress}
       style={on && !rail ? styles.itemOn : styles.item}>
@@ -61,7 +62,7 @@ function TabItem({ name, icon, on, rail, onPress }) {
 /** The round button beside the bar. */
 function MainButton({ name, icon, on, onPress }) {
   return (
-    <Pressable accessibilityRole="tab" accessibilityLabel={name} accessibilityState={{ selected: on }} onPress={onPress}>
+    <Pressable testID={`tab-${name}`} accessibilityRole="tab" accessibilityLabel={name} accessibilityState={{ selected: on }} onPress={onPress}>
       <Pop key={String(on)} on={on} style={[styles.main, on && styles.mainOn]}>
         <Icon name={icon} size={24} color={colors.white} />
       </Pop>

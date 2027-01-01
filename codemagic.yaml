@@ -183,9 +183,18 @@ workflows:
             if kill -0 "$PID" 2>/dev/null; then echo "OK: the app is open ($1, $3)"; else
               echo "PROBLEM: the app closed by itself ($1, $3)"; FAILED=1; fi
           }
-          log_in() { # size, phone: taps through the app, for 10 minutes at most
+          calm() { # phone: no "Save Password?" box over the page, and less movement for the test to wait for
+            local DATA="$HOME/Library/Developer/CoreSimulator/Devices/$1/data" FILE
+            for FILE in Library/UserConfigurationProfiles/EffectiveUserSettings.plist \
+              Containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/UserSettings.plist; do
+              plutil -replace restrictedBool.allowPasswordAutoFill.value -bool NO "$DATA/$FILE" || echo "Note: $FILE was not changed"
+            done
+            xcrun simctl spawn "$1" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true || true
+          }
+          log_in() { # size, phone: taps through the app, for 15 minutes at most
             local RUN="build/sim/maestro-$1" GOOD=yes
-            perl -e 'alarm 600; exec @ARGV' "$HOME/maestro-cli/maestro/bin/maestro" test --device "$2" \
+            calm "$2"
+            perl -e 'alarm 900; exec @ARGV' "$HOME/maestro-cli/maestro/bin/maestro" test --device "$2" \
               --test-output-dir "$RUN" .maestro/login.yaml < /dev/null || GOOD=no
             # Only the pictures are kept: Maestro's own logs can hold the password.
             find "$RUN" -path '*/takeScreenshot/*.png' 2>/dev/null | while read -r PICTURE; do
@@ -207,7 +216,7 @@ workflows:
             open_app "$PHONE"
             check "$SIZE" "$PHONE" 2-second-open
             log_in "$SIZE" "$PHONE"
-            xcrun simctl spawn "$PHONE" log show --last 12m --style compact \
+            xcrun simctl spawn "$PHONE" log show --last 20m --style compact \
               --predicate "process == \"$APP_NAME\" AND (messageType == error OR messageType == fault)" > "$OUT/$SIZE-errors.txt" 2>&1 || true
             xcrun simctl shutdown "$PHONE" || true
           done 3< build/sim/phones.txt

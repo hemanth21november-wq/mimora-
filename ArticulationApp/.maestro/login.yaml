@@ -18,15 +18,16 @@ appId: com.mimora.app
     text: ${MAESTRO_LOGIN_PASSWORD}
     label: "Type the test password"
 - pressKey: Enter
-# iPhones may offer to save the password.
-- tapOn:
-    text: "Not Now"
-    optional: true
-
+- extendedWaitUntil:
+    visible: "Get started|Home"
+    timeout: 60000
+# iPhones offer to save the password, in a box that can come late and cover the page. Opening the app again
+# removes it, and shows that the app remembers who is logged in.
+- launchApp
 # A new account answers four questions first; one that has answered them goes straight to Home.
 - extendedWaitUntil:
     visible: "Get started|Home"
-    timeout: 40000
+    timeout: 60000
 - runFlow:
     when:
       visible: "Get started"
@@ -48,22 +49,27 @@ appId: com.mimora.app
     visible: "Today's goal"
     timeout: 20000
 - takeScreenshot: 5-home
-- tapOn: "Words"
+# Tabs are found by their test names: other things on a page can have the same words.
+- tapOn:
+    id: "tab-Words"
 - extendedWaitUntil:
     visible: "My words"
     timeout: 20000
 - takeScreenshot: 6-words
-- tapOn: "Progress"
+- tapOn:
+    id: "tab-Progress"
 - extendedWaitUntil:
     visible: "30-day challenge"
     timeout: 20000
 - takeScreenshot: 7-progress
-- tapOn: "Profile"
+- tapOn:
+    id: "tab-Profile"
 - extendedWaitUntil:
     visible: "Change profile picture"
     timeout: 20000
 - takeScreenshot: 8-profile
-- tapOn: "Practice"
+- tapOn:
+    id: "tab-Practice"
 - extendedWaitUntil:
     visible: "Articulation\\. .*"
     timeout: 20000
