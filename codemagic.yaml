@@ -80,3 +80,113 @@ workflows:
       - $CM_BUILD_DIR/ArticulationApp/build/ios/Mimora-unsigned.ipa
       - $CM_BUILD_DIR/ArticulationApp/build/ios/xcodebuild.log
       - $CM_BUILD_DIR/ArticulationApp/ios/Podfile.lock
+
+  # Opens the app on two virtual iPhones and takes pictures. It shows whether the app starts and how the first
+  # page looks. It cannot prove that the microphone, speech or a real iPhone work.
+  ios-simulator:
+    name: iPhone simulator test (screenshots)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    working_directory: ArticulationApp
+    environment:
+      xcode: 27.2
+      node: 24.16.0
+      cocoapods: default
+      vars:
+        XCODE_WORKSPACE: ArticulationApp.xcworkspace # Made by "pod install".
+        XCODE_SCHEME: ArticulationApp
+        APP_NAME: ArticulationApp
+        BUNDLE_ID: com.mimora.app
+        LANG: en_US.UTF-8
+    cache:
+      cache_paths:
+        - $HOME/.npm
+        - $HOME/Library/Caches/CocoaPods
+    scripts:
+      - name: Install the JavaScript libraries
+        script: npm ci
+      - name: Install the iPhone libraries
+        script: |
+          cd ios
+          pod install --repo-update
+      - name: Build the app for the simulator
+        script: |
+          #!/usr/bin/env bash
+          set -eo pipefail
+          mkdir -p build/sim
+          # Release, so the JavaScript code is inside the app, as it is in the IPA.
+          xcodebuild build \
+            -workspace "ios/$XCODE_WORKSPACE" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/sim/data \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            2>&1 | tee build/sim/simulator-build.log
+      - name: Open the app on two iPhones and take pictures
+        script: |
+          #!/usr/bin/env bash
+          set -eo pipefail
+          APP="build/sim/data/Build/Products/Release-iphonesimulator/$APP_NAME.app"
+          OUT=build/sim/screenshots
+          WAIT=${WAIT:-25}
+          mkdir -p "$OUT"
+          [ -s "$APP/main.jsbundle" ] || { echo "PROBLEM: the app or its JavaScript code is missing"; exit 1; }
+
+          # One small and one large iPhone, from the newest iOS on this Mac.
+          xcrun simctl list devices available -j > build/sim/devices.json
+          python3 - build/sim/devices.json > build/sim/phones.txt <<'PY'
+          import json, re, sys
+          runtimes = json.load(open(sys.argv[1]))["devices"]
+          found = []
+          for key, devices in runtimes.items():
+              version = re.search(r"iOS-(\d+)-(\d+)", key)
+              phones = [d for d in devices if d["name"].startswith("iPhone")]
+              if version and phones:
+                  found.append((tuple(map(int, version.groups())), phones))
+          if not found:
+              sys.exit("PROBLEM: this Mac has no virtual iPhone")
+          version, phones = max(found, key=lambda f: f[0])
+          large = next((p for p in phones if "Pro Max" in p["name"]), phones[0])
+          others = [p for p in phones if p is not large]
+          small = next((p for p in others if re.search(r"\de$", p["name"])), others[0] if others else None)
+          for size, phone in (("small", small), ("large", large)):
+              if phone:
+                  print(size, phone["udid"], "iOS %d.%d," % version, phone["name"])
+          PY
+
+          FAILED=0
+          check() { # size, phone, step: is the app still open?
+            xcrun simctl io "$2" screenshot "$OUT/$1-$3.png"
+            if kill -0 "$PID" 2>/dev/null; then echo "OK: the app is open ($1, $3)"; else
+              echo "PROBLEM: the app closed by itself ($1, $3)"; FAILED=1; fi
+          }
+          open_app() { PID=$(xcrun simctl launch "$1" "$BUNDLE_ID" | awk '{print $NF}') || true; sleep "$WAIT"; }
+
+          while read -r SIZE PHONE NAME <&3; do
+            echo "--- $SIZE iPhone: $NAME"
+            xcrun simctl bootstatus "$PHONE" -b
+            xcrun simctl install "$PHONE" "$APP"
+            open_app "$PHONE"
+            check "$SIZE" "$PHONE" 1-first-open
+            xcrun simctl terminate "$PHONE" "$BUNDLE_ID" || true
+            open_app "$PHONE"
+            check "$SIZE" "$PHONE" 2-second-open
+            xcrun simctl spawn "$PHONE" log show --last 3m --style compact \
+              --predicate "process == \"$APP_NAME\" AND (messageType == error OR messageType == fault)" > "$OUT/$SIZE-errors.txt" 2>&1 || true
+            xcrun simctl shutdown "$PHONE" || true
+          done 3< build/sim/phones.txt
+
+          for REPORT in "$HOME/Library/Logs/DiagnosticReports/$APP_NAME"*; do
+            [ -f "$REPORT" ] || continue
+            cp "$REPORT" "$OUT/"
+            echo "--- Crash report: $REPORT"; head -c 6000 "$REPORT"; echo
+          done
+          (cd build/sim && zip -qr Mimora-simulator-test.zip screenshots)
+          ls -lh "$OUT"
+          exit $FAILED
+    artifacts:
+      - $CM_BUILD_DIR/ArticulationApp/build/sim/Mimora-simulator-test.zip
+      - $CM_BUILD_DIR/ArticulationApp/build/sim/screenshots/*.png
+      - $CM_BUILD_DIR/ArticulationApp/build/sim/simulator-build.log
