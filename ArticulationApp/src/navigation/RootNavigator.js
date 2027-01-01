@@ -1,6 +1,7 @@
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { ProgressProvider, useProgress } from '../context/ProgressContext';
 import { Articulation } from '../screens/articulation/Articulation';
@@ -30,7 +31,10 @@ const theme = {
   ...DefaultTheme,
   colors: { ...DefaultTheme.colors, primary: colors.primary, background: colors.background, text: colors.text, card: colors.background },
 };
+// On iPhone the navigation library picks the status bar colour itself, and its default is dark text.
+const lightStatusBar = Platform.OS === 'ios' ? { statusBarStyle: 'light' } : {};
 const header = {
+  ...lightStatusBar,
   headerShadowVisible: false,
   headerBackButtonDisplayMode: 'minimal',
   headerStyle: { backgroundColor: colors.primary },
@@ -39,7 +43,7 @@ const header = {
 };
 
 const AuthNavigator = () => (
-  <AuthStack.Navigator screenOptions={{ headerShown: false }}>
+  <AuthStack.Navigator screenOptions={{ headerShown: false, ...lightStatusBar }}>
     <AuthStack.Screen name="Login" component={Login} />
     <AuthStack.Screen name="Register" component={Register} />
     <AuthStack.Screen name="ForgotPassword" component={ForgotPassword} />
