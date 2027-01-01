@@ -81,8 +81,11 @@ workflows:
       - $CM_BUILD_DIR/ArticulationApp/build/ios/xcodebuild.log
       - $CM_BUILD_DIR/ArticulationApp/ios/Podfile.lock
 
-  # Opens the app on two virtual iPhones and takes pictures. It shows whether the app starts and how the first
-  # page looks. It cannot prove that the microphone, speech or a real iPhone work.
+  # Opens the app on two virtual iPhones, logs in with a test account, opens the main pages, asks the AI one
+  # question and takes pictures. It cannot prove that the microphone, speech or a real iPhone work.
+  #
+  # The account is kept in Codemagic, in the variable group "test_login", as two secret variables:
+  # MAESTRO_LOGIN_EMAIL and MAESTRO_LOGIN_PASSWORD. Use an account made only for testing.
   ios-simulator:
     name: iPhone simulator test (screenshots)
     instance_type: mac_mini_m2
@@ -92,17 +95,35 @@ workflows:
       xcode: 27.2
       node: 24.16.0
       cocoapods: default
+      java: 17 # For Maestro, the tool that taps and types.
+      groups:
+        - test_login
       vars:
         XCODE_WORKSPACE: ArticulationApp.xcworkspace # Made by "pod install".
         XCODE_SCHEME: ArticulationApp
         APP_NAME: ArticulationApp
         BUNDLE_ID: com.mimora.app
         LANG: en_US.UTF-8
+        MAESTRO_CLI_NO_ANALYTICS: "1"
+        MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
     cache:
       cache_paths:
         - $HOME/.npm
         - $HOME/Library/Caches/CocoaPods
     scripts:
+      # First, so that a missing password or a mistake in the test stops the build before it uses many minutes.
+      - name: Check the test account and get Maestro
+        script: |
+          #!/usr/bin/env bash
+          set -eo pipefail
+          for NAME in MAESTRO_LOGIN_EMAIL MAESTRO_LOGIN_PASSWORD; do
+            [ -n "${!NAME}" ] || { echo "PROBLEM: $NAME is missing from the group test_login in Codemagic"; exit 1; }
+          done
+          ZIP="$HOME/maestro.zip"
+          curl -fsSL --retry 3 -o "$ZIP" https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
+          echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  $ZIP" | shasum -a 256 -c -
+          unzip -q "$ZIP" -d "$HOME/maestro-cli"
+          "$HOME/maestro-cli/maestro/bin/maestro" check-syntax .maestro/login.yaml
       - name: Install the JavaScript libraries
         script: npm ci
       - name: Install the iPhone libraries
@@ -124,7 +145,7 @@ workflows:
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
             2>&1 | tee build/sim/simulator-build.log
-      - name: Open the app on two iPhones and take pictures
+      - name: Open the app on two iPhones, log in and take pictures
         script: |
           #!/usr/bin/env bash
           set -eo pipefail
@@ -162,6 +183,18 @@ workflows:
             if kill -0 "$PID" 2>/dev/null; then echo "OK: the app is open ($1, $3)"; else
               echo "PROBLEM: the app closed by itself ($1, $3)"; FAILED=1; fi
           }
+          log_in() { # size, phone: taps through the app, for 10 minutes at most
+            local RUN="build/sim/maestro-$1" GOOD=yes
+            perl -e 'alarm 600; exec @ARGV' "$HOME/maestro-cli/maestro/bin/maestro" test --device "$2" \
+              --test-output-dir "$RUN" .maestro/login.yaml < /dev/null || GOOD=no
+            # Only the pictures are kept: Maestro's own logs can hold the password.
+            find "$RUN" -path '*/takeScreenshot/*.png' 2>/dev/null | while read -r PICTURE; do
+              cp "$PICTURE" "$OUT/$1-$(basename "$PICTURE")"; done || true
+            if [ "$GOOD" = yes ]; then echo "OK: login, the pages and the AI work ($1)"; else
+              echo "PROBLEM: the login test stopped. See $1-where-it-stopped.png"
+              xcrun simctl io "$2" screenshot "$OUT/$1-where-it-stopped.png" || true
+              FAILED=1; fi
+          }
           open_app() { PID=$(xcrun simctl launch "$1" "$BUNDLE_ID" | awk '{print $NF}') || true; sleep "$WAIT"; }
 
           while read -r SIZE PHONE NAME <&3; do
@@ -173,7 +206,8 @@ workflows:
             xcrun simctl terminate "$PHONE" "$BUNDLE_ID" || true
             open_app "$PHONE"
             check "$SIZE" "$PHONE" 2-second-open
-            xcrun simctl spawn "$PHONE" log show --last 3m --style compact \
+            log_in "$SIZE" "$PHONE"
+            xcrun simctl spawn "$PHONE" log show --last 12m --style compact \
               --predicate "process == \"$APP_NAME\" AND (messageType == error OR messageType == fault)" > "$OUT/$SIZE-errors.txt" 2>&1 || true
             xcrun simctl shutdown "$PHONE" || true
           done 3< build/sim/phones.txt

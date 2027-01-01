@@ -1,0 +1,96 @@
+# Logs in, opens the main pages and asks the AI partner one question, taking a picture at each step.
+# Run by the "iPhone simulator test" in ../../codemagic.yaml.
+#
+# The test account's email and password come from secret variables in Codemagic, never from this file.
+# Each typed secret has a label, so Maestro prints the label and not the value.
+appId: com.mimora.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Log in"
+    timeout: 40000
+- tapOn: "name@example.com"
+- inputText:
+    text: ${MAESTRO_LOGIN_EMAIL}
+    label: "Type the test email"
+- tapOn: "Your password"
+- inputText:
+    text: ${MAESTRO_LOGIN_PASSWORD}
+    label: "Type the test password"
+- pressKey: Enter
+# iPhones may offer to save the password.
+- tapOn:
+    text: "Not Now"
+    optional: true
+
+# A new account answers four questions first; one that has answered them goes straight to Home.
+- extendedWaitUntil:
+    visible: "Get started|Home"
+    timeout: 40000
+- runFlow:
+    when:
+      visible: "Get started"
+    commands:
+      - takeScreenshot: 3-hello
+      - tapOn: "Get started"
+      - tapOn: "Intermediate"
+      - takeScreenshot: 4-level
+      - tapOn: "Continue"
+      - tapOn: "Tamil.*"
+      - tapOn: "Continue"
+      - tapOn: "Do well in interviews"
+      - tapOn: "Continue"
+      - tapOn: "10 minutes"
+      - tapOn: "Continue"
+      - tapOn: "Start learning"
+
+- extendedWaitUntil:
+    visible: "Today's goal"
+    timeout: 20000
+- takeScreenshot: 5-home
+- tapOn: "Words"
+- extendedWaitUntil:
+    visible: "My words"
+    timeout: 20000
+- takeScreenshot: 6-words
+- tapOn: "Progress"
+- extendedWaitUntil:
+    visible: "30-day challenge"
+    timeout: 20000
+- takeScreenshot: 7-progress
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Change profile picture"
+    timeout: 20000
+- takeScreenshot: 8-profile
+- tapOn: "Practice"
+- extendedWaitUntil:
+    visible: "Articulation\\. .*"
+    timeout: 20000
+- takeScreenshot: 9-practice
+
+# The AI comes last, so that if it cannot be reached the other pictures are already taken.
+- scrollUntilVisible:
+    element: "Job interview\\. .*"
+    centerElement: true # Clear of the floating tab bar.
+    timeout: 30000
+- tapOn: "Job interview\\. .*"
+# "Send my answer" belongs to the AI partner; the ready-made conversation has "Continue" instead.
+- extendedWaitUntil:
+    visible: "Send my answer"
+    timeout: 30000
+- scrollUntilVisible:
+    element: ".*Speak, or type here"
+    timeout: 20000
+- tapOn: ".*Speak, or type here"
+- inputText: "I have three years of experience in customer support, and I enjoy solving problems."
+- takeScreenshot: 10-ai-question
+- tapOn: "Send my answer"
+# The box is emptied only when the AI has answered. If it cannot be reached, the answer stays in the box.
+- extendedWaitUntil:
+    visible: ".*Speak, or type here|You held a whole conversation!"
+    timeout: 60000
+- takeScreenshot: 11-ai-answer
+- swipe:
+    direction: DOWN
+- takeScreenshot: 12-ai-answer-top
